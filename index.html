@@ -4978,7 +4978,9 @@ const gfInDate=d=>{if(!gfDateOn())return true;const s=String(d||"").slice(0,10);
 const gfPeriodTxt=()=>{if(!gfDateOn())return"";const r=gfRange();if(r[0]&&r[1])return"Période : "+coDt(r[0])+" → "+coDt(r[1]);if(r[0])return"Depuis le "+coDt(r[0]);return"Jusqu’au "+coDt(r[1])};
 const gfPerKind=()=>{const r=gfRange();if(!r[0]&&!r[1])return"all";const m0=TODAY.slice(0,8)+"01",d30=coIso(new Date(Date.parse(TODAY+"T00:00:00Z")-29*864e5)),y0=TODAY.slice(0,4)+"-01-01";if(r[0]==m0&&r[1]==TODAY)return"month";if(r[0]==d30&&r[1]==TODAY)return"30";if(r[0]==y0&&r[1]==TODAY)return"year";return"cus"};
 const gfProdStock=nm=>{const k=gfNm(nm),allO=window.__gfAllOrders||((typeof S!=="undefined"&&S&&Array.isArray(S.orders))?S.orders:[]);return allO.filter(o=>gfNm(o.product)==k).reduce((a,o)=>a+stock(o),0)};
-const gfStkMatch=nm=>{if(!GF.stk)return true;const kg=gfProdStock(nm);if(GF.stk=="in")return kg>0;if(GF.stk=="out")return kg<=0;if(GF.stk=="low"){const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;return kg>0&&(min>0?kg<min:false)}return true};
+const gfStkLevelForKg=kg=>{const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;if(kg<=0)return"out";if(min>0&&kg<min)return"low";return"in"};
+const gfStkMatchFor=(nm,stk)=>{if(!stk)return true;const kg=gfProdStock(nm);if(stk=="in")return kg>0;if(stk=="out")return kg<=0;if(stk=="low"){const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;return kg>0&&(min>0?kg<min:false)}return true};
+const gfStkMatch=nm=>gfStkMatchFor(nm,GF.stk);
 const GFM=nm=>(GF.cat=="all"||catOf(nm)==GF.cat)&&(!GF.prod||gfNm(nm)==gfNm(GF.prod))&&gfStkMatch(nm),gfOn=()=>GF.cat!="all"||!!GF.prod||!!GF.stk||gfDateOn();
 const GFD=d=>{if(!gfOn())return true;const allO=window.__gfAllOrders||S.orders,o=allO.find(x=>x.id==d.oid);return!!o&&GFM(o.product)&&gfInDate(d.date)};
 function GFW(t,fn){if(!gfOn()||!GFT.includes(t)||t=="pp"||t=="cout")return fn();
@@ -4990,20 +4992,21 @@ S.deliv=((t=="ord"||t=="stk")&&gfDateOn())?D:rd;
 S.sup=SU.filter(s=>sn.has(s.name));S.clients=CL.filter(c=>cn.has(c.name));S.prods=PR.filter(p=>GFM(p.name));S.trips=TR.filter(x=>tt.has(x.id));return fn()}
 finally{S.orders=O;S.deliv=D;S.sup=SU;S.clients=CL;S.prods=PR;S.trips=TR;delete window.__gfAllOrders;delete window.__gfAllDeliv;delete window.__gfAllTrips}}
 function gfProds(){const m=new Map(),add=nm=>{nm=String(nm||"").trim();if(nm&&(GF.cat=="all"||catOf(nm)==GF.cat)&&gfStkMatch(nm)&&!m.has(gfNm(nm)))m.set(gfNm(nm),nm)};S.prods.forEach(p=>add(p.name));S.orders.forEach(o=>add(o.product));return[...m.values()].sort((a,b)=>a.localeCompare(b,"fr"))}
-function gfStkCounts(){const orders=(typeof S!=="undefined"&&S&&Array.isArray(S.orders))?S.orders:[];const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;const byP=new Map();orders.filter(o=>(GF.cat=="all"||catOf(o.product)==GF.cat)&&(!GF.prod||gfNm(o.product)==gfNm(GF.prod))).forEach(o=>{const nm=String(o.product||"").trim()||"Sans produit",k=gfNm(nm);byP.set(k,(byP.get(k)||0)+stock(o))});let inKg=0,inC=0,outC=0,lowC=0,lowKg=0;byP.forEach(kg=>{if(kg>0){inC++;inKg+=kg;if(min>0&&kg<min){lowC++;lowKg+=kg}}else outC++});return{total:byP.size,inKg,inC,outC,lowC,lowKg,min}}
+function gfStkCounts(){const orders=(typeof S!=="undefined"&&S&&Array.isArray(S.orders))?S.orders:[];const prods=(typeof S!=="undefined"&&S&&Array.isArray(S.prods))?S.prods:[];const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;const byP=new Map();prods.forEach(p=>{const nm=String(p.name||"").trim();if(nm&&(GF.cat=="all"||catOf(nm)==GF.cat)&&!byP.has(gfNm(nm)))byP.set(gfNm(nm),0)});orders.filter(o=>GF.cat=="all"||catOf(o.product)==GF.cat).forEach(o=>{const nm=String(o.product||"").trim()||"Sans produit",k=gfNm(nm);byP.set(k,(byP.get(k)||0)+stock(o))});let inKg=0,inC=0,outC=0,lowC=0,lowKg=0;byP.forEach(kg=>{if(kg>0){inC++;inKg+=kg;if(min>0&&kg<min){lowC++;lowKg+=kg}}else outC++});return{total:byP.size,inKg,inC,outC,lowC,lowKg,min}}
 function gfStockInfo(){const orders=(typeof S!=="undefined"&&S&&Array.isArray(S.orders))?S.orders:[];const kg=orders.filter(o=>GFM(o.product)).reduce((a,o)=>a+stock(o),0);const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;const empty=kg<=0,low=!empty&&min>0&&kg<min;return{kg,label:n(kg)+" kg",empty,low}}
 const gfStkLabel=s=>s=="in"?"En stock (> 0 kg)":s=="out"?"Rupture (0 kg)":s=="low"?"Stock bas":"";
 window.__gfStockInfo=gfStockInfo;
 window.__syncGfStock=function(){const st=gfStockInfo();document.querySelectorAll(".gfb [data-gf-stk]").forEach(el=>{el.dataset.empty=st.empty?"1":"0";el.dataset.low=st.low?"1":"0";const v=el.querySelector("[data-gf-stk-val]");if(v)v.textContent=st.label})};
+function gfOpenPanel(){if(document.documentElement.dataset.gfc=="1"&&window.__gfSet)window.__gfSet({gfcl:false})}
 function gfSaveSync(){if(GF.cat!="all")CO.cat=GF.cat;CO.prod=GF.prod;CO.auto=false;if(gfDateOn()){const r=gfRange();CO.per="cus";CO.from=r[0];CO.to=r[1]}else{CO.per="all";CO.from="";CO.to=""}try{localStorage.setItem(GFK,JSON.stringify(GF))}catch(x){}}
-function GFBAR(){if(!GFT.includes(tab))return"";const C=[["all","Tous les produits"],["grains","Grains"],["epices","Épices"]],P=[["","Tous"],...gfProds().map(p=>[p,p])],cn=GF.cat=="grains"?"Grains":GF.cat=="epices"?"Épices":"",col=document.documentElement.dataset.gfc=="1",st=gfStockInfo(),sk=gfStkLabel(GF.stk),pk=gfPerKind(),r=gfRange(),pt=gfPeriodTxt();
-return`<div class="gfb${gfOn()?" is-filtered":""}" role="group" aria-label="Filtre par genre et par produit"><div class="gfh"><div class="gfh-info"><span class="gfh-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="gfh-title">Filtre produits</span></div><div class="gfh-acts"><div class="gft-grp"><button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="${!!GF.stk}"><span class="gft-stk" data-gf-stk data-empty="${st.empty?"1":"0"}" data-low="${st.low?"1":"0"}"><span class="gft-stk-lbl">Stock</span><strong class="gft-stk-val" data-gf-stk-val>${esc(st.label)}</strong></span></button><span class="gft-sep" aria-hidden="true"></span><button type="button" class="gft gft-tog" data-gfx aria-expanded="${!col}" aria-controls="gfi"><span class="gft-lbl">${col?"Afficher le filtre":"Réduire le filtre"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div><div class="gfw"><div class="gfi" id="gfi"><div class="seg">${C.map(c=>`<button type="button" data-gf="c:${c[0]}" aria-pressed="${GF.cat==c[0]}" aria-selected="${GF.cat==c[0]}">${c[1]}</button>`).join("")}</div><div class="gfc">${P.map(p=>`<button type="button" class="gfp" data-gf="p:${esc(p[0])}" aria-pressed="${gfNm(GF.prod)==gfNm(p[0])}">${esc(p[1])}</button>`).join("")}</div><div class="gfb-per"><span class="gfb-stk-lbl">Période</span><div class="gfb-per-presets"><button type="button" class="gfb-stk-btn" data-gf-per="all" aria-pressed="${pk=="all"}">Toute</button><button type="button" class="gfb-stk-btn" data-gf-per="month" aria-pressed="${pk=="month"}">Ce mois</button><button type="button" class="gfb-stk-btn" data-gf-per="30" aria-pressed="${pk=="30"}">30 j</button><button type="button" class="gfb-stk-btn" data-gf-per="year" aria-pressed="${pk=="year"}">Année</button></div><div class="gfb-per-dates"><label><span>Du</span><input type="date" data-gf-date="from" value="${esc(r[0])}"${r[1]?` max="${esc(r[1])}"`:""} aria-label="Date de début de période"></label><label><span>Au</span><input type="date" data-gf-date="to" value="${esc(r[1])}"${r[0]?` min="${esc(r[0])}"`:""} aria-label="Date de fin de période"></label>${gfDateOn()?`<button type="button" class="gfb-per-clr" data-gf-per="all" title="Effacer la période" aria-label="Effacer la période">✕</button>`:""}</div></div></div></div>${gfOn()?`<div class="gfs"><span>Filtre actif : <b>${[cn,GF.prod,sk,pt].filter(Boolean).map(esc).join(" › ")}</b> — appliqué aux données, totaux et détails de tous les onglets.</span><button type="button" class="btn g s" data-gf="x">Réinitialiser le filtre</button></div>`:""}</div>`}
+function GFBAR(){if(!GFT.includes(tab))return"";const C=[["all","Tous les produits"],["grains","Grains"],["epices","Épices"]],P=[["","Tous"],...gfProds().map(p=>[p,p])],cn=GF.cat=="grains"?"Grains":GF.cat=="epices"?"Épices":"",col=document.documentElement.dataset.gfc=="1",st=gfStockInfo(),sc=gfStkCounts(),sk=gfStkLabel(GF.stk),pk=gfPerKind(),r=gfRange(),pt=gfPeriodTxt();
+return`<div class="gfb${gfOn()?" is-filtered":""}" role="group" aria-label="Filtre par genre et par produit"><div class="gfh"><div class="gfh-info"><span class="gfh-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="gfh-title">Filtre produits</span></div><div class="gfh-acts"><div class="gft-grp"><button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="${!!GF.stk}"><span class="gft-stk" data-gf-stk data-empty="${st.empty?"1":"0"}" data-low="${st.low?"1":"0"}"><span class="gft-stk-lbl">Stock</span><strong class="gft-stk-val" data-gf-stk-val>${esc(st.label)}</strong>${GF.stk?'<span class="gft-stk-tag">Filtré</span>':""}</span></button><span class="gft-sep" aria-hidden="true"></span><button type="button" class="gft gft-tog" data-gfx aria-expanded="${!col}" aria-controls="gfi"><span class="gft-lbl">${col?"Afficher le filtre":"Réduire le filtre"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div><div class="gfw"><div class="gfi" id="gfi"><div class="seg">${C.map(c=>`<button type="button" data-gf="c:${c[0]}" aria-pressed="${GF.cat==c[0]}" aria-selected="${GF.cat==c[0]}">${c[1]}</button>`).join("")}</div><div class="gfc">${P.map(p=>`<button type="button" class="gfp" data-gf="p:${esc(p[0])}" aria-pressed="${gfNm(GF.prod)==gfNm(p[0])}">${esc(p[1])}</button>`).join("")}</div><div class="gfb-stk" role="group" aria-label="Filtrer par état de stock"><span class="gfb-stk-lbl">Stock</span><button type="button" class="gfb-stk-btn" data-gf="stk:" aria-pressed="${!GF.stk}">Tous (${sc.total})</button><button type="button" class="gfb-stk-btn" data-gf="stk:in" aria-pressed="${GF.stk=="in"}">En stock · ${n(sc.inKg)} kg (${sc.inC})</button>${sc.lowC||GF.stk=="low"?`<button type="button" class="gfb-stk-btn" data-gf="stk:low" aria-pressed="${GF.stk=="low"}">Stock bas (${sc.lowC})</button>`:""}<button type="button" class="gfb-stk-btn" data-gf="stk:out" aria-pressed="${GF.stk=="out"}">Rupture · 0 kg (${sc.outC})</button></div><div class="gfb-per"><span class="gfb-stk-lbl">Période</span><div class="gfb-per-presets"><button type="button" class="gfb-stk-btn" data-gf-per="all" aria-pressed="${pk=="all"}">Toute</button><button type="button" class="gfb-stk-btn" data-gf-per="month" aria-pressed="${pk=="month"}">Ce mois</button><button type="button" class="gfb-stk-btn" data-gf-per="30" aria-pressed="${pk=="30"}">30 j</button><button type="button" class="gfb-stk-btn" data-gf-per="year" aria-pressed="${pk=="year"}">Année</button></div><div class="gfb-per-dates"><label><span>Du</span><input type="date" data-gf-date="from" value="${esc(r[0])}"${r[1]?` max="${esc(r[1])}"`:""} aria-label="Date de début de période"></label><label><span>Au</span><input type="date" data-gf-date="to" value="${esc(r[1])}"${r[0]?` min="${esc(r[0])}"`:""} aria-label="Date de fin de période"></label>${gfDateOn()?`<button type="button" class="gfb-per-clr" data-gf-per="all" title="Effacer la période" aria-label="Effacer la période">✕</button>`:""}</div></div></div></div>${gfOn()?`<div class="gfs"><span>Filtre actif : <b>${[cn,GF.prod,sk,pt].filter(Boolean).map(esc).join(" › ")}</b> — appliqué aux données, totaux et détails de tous les onglets.</span><button type="button" class="btn g s" data-gf="x">Réinitialiser le filtre</button></div>`:""}</div>`}
 document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-gf-prodstk],[data-gf-stk-btn],[data-pd]"))return;const bp=e.target.closest&&e.target.closest("[data-gf-per]");if(bp){const p=bp.dataset.gfPer;if(p=="all"){GF.from="";GF.to=""}else if(p=="month"){GF.from=TODAY.slice(0,8)+"01";GF.to=TODAY}else if(p=="30"){GF.from=coIso(new Date(Date.parse(TODAY+"T00:00:00Z")-29*864e5));GF.to=TODAY}else if(p=="year"){GF.from=TODAY.slice(0,4)+"-01-01";GF.to=TODAY}gfSaveSync();R();return}const b=e.target.closest&&e.target.closest("[data-gf]");if(!b)return;const v=b.dataset.gf;
-if(v=="x")Object.assign(GF,{cat:"all",prod:"",stk:"",from:"",to:""});else if(v.slice(0,2)=="c:"){GF.cat=v.slice(2);if(GF.prod&&GF.cat!="all"&&catOf(GF.prod)!=GF.cat)GF.prod=""}else if(v.slice(0,2)=="p:")GF.prod=v.slice(2);else if(v.slice(0,4)=="stk:"){const nv=v.slice(4);GF.stk=(GF.stk==nv&&nv!=="")?"":nv}else if(v=="tr")GF.tr=GF.tr?0:1;else if(v.slice(0,2)=="v:")GF.cv=v.slice(2);
+if(v=="x")Object.assign(GF,{cat:"all",prod:"",stk:"",from:"",to:""});else if(v.slice(0,2)=="c:"){GF.cat=v.slice(2);if(GF.prod&&GF.cat!="all"&&catOf(GF.prod)!=GF.cat)GF.prod=""}else if(v.slice(0,2)=="p:")GF.prod=v.slice(2);else if(v.slice(0,4)=="stk:"){const nv=v.slice(4);GF.stk=(GF.stk==nv&&nv!=="")?"":nv;if(GF.prod&&GF.stk&&!gfStkMatchFor(GF.prod,GF.stk))GF.prod=""}else if(v=="tr")GF.tr=GF.tr?0:1;else if(v.slice(0,2)=="v:")GF.cv=v.slice(2);
 gfSaveSync();R()});
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.gfDate)return;const k=t.dataset.gfDate;GF[k]=t.value||"";if(GF.from&&GF.to&&GF.from>GF.to){if(k=="from")GF.to=GF.from;else GF.from=GF.to}gfSaveSync();R()});
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-stk-btn]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(GF.stk){GF.stk=""}else{const st=gfStockInfo(),sc=gfStkCounts();GF.stk=st.empty&&sc.outC?"out":st.low&&sc.lowC?"low":sc.inC?"in":sc.outC?"out":"in"}try{localStorage.setItem(GFK,JSON.stringify(GF))}catch(x){}R()});
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-prodstk]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();const nm=b.dataset.gfProdstk,kg=gfProdStock(nm),nv=kg>0?"in":"out";if(gfNm(GF.prod)==gfNm(nm)&&GF.stk==nv){GF.prod="";GF.stk=""}else{GF.prod=nm;GF.stk=nv;if(GF.cat!="all"&&catOf(nm)!=GF.cat)GF.cat="all"}try{localStorage.setItem(GFK,JSON.stringify(GF))}catch(x){}R()});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-stk-btn]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();const st=gfStockInfo(),target=gfStkLevelForKg(st.kg);if(GF.stk===target){GF.stk=""}else{GF.stk=target;gfOpenPanel()}gfSaveSync();R()});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-prodstk]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();const nm=b.dataset.gfProdstk,kg=gfProdStock(nm),nv=gfStkLevelForKg(kg);if(gfNm(GF.prod)==gfNm(nm)&&GF.stk==nv){GF.prod="";GF.stk=""}else{GF.prod=nm;GF.stk=nv;if(GF.cat!="all"&&catOf(nm)!=GF.cat)GF.cat="all";gfOpenPanel()}gfSaveSync();R()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gfx]");if(!b)return;if(window.__gfSet)window.__gfSet({gfcl:document.documentElement.dataset.gfc!="1"})});
 function ppData(){const allO=window.__gfAllOrders||S.orders,allD=window.__gfAllDeliv||S.deliv,P=new Map(),get=nm=>{nm=String(nm||"").trim()||"Sans produit";const k=gfNm(nm);let p=P.get(k);if(!p){p={name:nm,ach:0,paid:0,t:{},l:{},w:{},ca:0,cg:0,fl:0,kg:0,enc:0,stk:gfProdStock(nm)};P.set(k,p)}return p},add=(M,k,v)=>M[k]=(M[k]||0)+v;
 allO.filter(o=>GFM(o.product)).forEach(o=>{const oIn=!gfDateOn()||gfInDate(odate(o)),lines=payLines(o).filter(l=>{if(!gfDateOn())return true;const dt=l.k==="adv"?odate(o):(coWhen(o,CO_K[l.k])||odate(o));return gfInDate(dt)});if(!oIn&&!lines.length)return;const p=get(o.product);lines.forEach(l=>{p.ach+=l.tot;p.paid+=l.paid;add(p.t,l.t,l.tot);add(p.l,lotN(o),l.tot);add(p.w,l.who,l.tot)})});
@@ -6798,9 +6801,10 @@ html[data-gft="1"] .gfb .gfh{display:flex}
 .gfb .gft:hover{background:var(--hd);border-color:var(--saas-bd-h,var(--p));color:var(--p)}
 .gfb .gft-grp{display:inline-flex;align-items:center;border:1px solid var(--saas-bd,var(--ln));border-radius:8px;background:var(--saas-sf-sub,var(--sf));overflow:hidden;max-width:100%;transition:border-color .15s}
 .gfb .gft-grp:has(.gft-stk-btn[aria-pressed="true"]){border-color:color-mix(in srgb,var(--p) 45%,var(--saas-bd,var(--ln)))}
-.gfb .gft-stk-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:0;border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:calc(12px*var(--font-scale,1));font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s}
-.gfb .gft-stk-btn:hover{background:var(--hd);color:var(--p)}
-.gfb .gft-stk-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p)}
+.gfb .gft-stk-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:0;border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:calc(12px*var(--font-scale,1));font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s,transform .12s}
+.gfb .gft-stk-btn:hover{background:color-mix(in srgb,var(--p) 10%,var(--hd));color:var(--p)}
+.gfb .gft-stk-btn:active{transform:scale(.98)}
+.gfb .gft-stk-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--p) 16%,transparent);color:var(--p);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--p) 36%,transparent)}
 .gfb .gft-stk-btn:focus-visible{outline:2.5px solid var(--ac,var(--p));outline-offset:-2px}
 .gfb .gft-stk-tag{display:inline-flex;align-items:center;padding:2px 6px;border-radius:5px;background:var(--p);color:var(--on,#fff);font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1}
 .gfb .gft-grp .gft.gft-tog{border:0;border-radius:0;background:transparent;min-height:32px}
@@ -6825,10 +6829,15 @@ html[data-gfc="1"] .gfb .gft svg{transform:rotate(-90deg)}
 .gfb-stk-btn{border:1px solid var(--saas-bd,var(--ln));background:var(--saas-sf-sub,var(--sf));color:var(--mut);border-radius:7px;padding:4px 9px;min-height:28px;font:inherit;font-size:calc(12px*var(--font-scale,1));font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .15s,color .15s,border-color .15s}
 .gfb-stk-btn:hover{color:var(--ink);border-color:var(--saas-bd-h,var(--p));background:var(--hd)}
 .gfb-stk-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p);border-color:color-mix(in srgb,var(--p) 42%,transparent)}
-.pp-stk-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--saas-bd,var(--ln));background:var(--saas-sf-sub,var(--sf));color:var(--ink);border-radius:7px;padding:3px 9px;min-height:28px;font:inherit;font-size:calc(12.5px*var(--font-scale,1));font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
-.pp-stk-btn:hover{background:var(--hd);border-color:var(--p);color:var(--p)}
-.pp-stk-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--p) 15%,transparent);border-color:var(--p);color:var(--p)}
+.pp-stk-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--saas-bd,var(--ln));background:var(--saas-sf-sub,var(--sf));color:var(--ink);border-radius:7px;padding:3px 9px;min-height:28px;font:inherit;font-size:calc(12.5px*var(--font-scale,1));font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform .12s}
+.pp-stk-btn:hover{background:color-mix(in srgb,var(--p) 10%,var(--hd));border-color:var(--p);color:var(--p);box-shadow:0 0 0 2px color-mix(in srgb,var(--p) 12%,transparent)}
+.pp-stk-btn:active{transform:scale(.98)}
+.pp-stk-btn:focus-visible{outline:2.5px solid var(--ac,var(--p));outline-offset:2px}
 .pp-stk-btn.is-empty{color:var(--no);border-color:color-mix(in srgb,var(--no) 30%,var(--saas-bd,var(--ln)))}
+.pp-stk-btn.is-low{color:color-mix(in srgb,var(--wa) 82%,var(--ink));border-color:color-mix(in srgb,var(--wa) 35%,var(--saas-bd,var(--ln)))}
+:root[data-t=d] .pp-stk-btn.is-low{color:var(--wa)}
+.pp-stk-btn[aria-pressed="true"]{background:var(--p);border-color:var(--p);color:var(--on,#fff);font-weight:700;box-shadow:0 1px 4px color-mix(in srgb,var(--p) 28%,transparent)}
+.pp-stk-btn[aria-pressed="true"]:hover{background:var(--p2,var(--p));border-color:var(--p2,var(--p));color:var(--on,#fff)}
 .gfb-per{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;padding-top:6px;border-top:1px dashed var(--saas-bd,var(--ln))}
 .gfb-per-presets{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
 .gfb-per-dates{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -6837,7 +6846,7 @@ html[data-gfc="1"] .gfb .gft svg{transform:rotate(-90deg)}
 .gfb-per-dates input[type="date"]:focus-visible{outline:2px solid var(--p);outline-offset:1px;border-color:var(--p)}
 .gfb-per-clr{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--saas-bd,var(--ln));border-radius:7px;background:var(--saas-sf-sub,var(--sf));color:var(--mut);font-size:12px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .gfb-per-clr:hover{color:var(--no);border-color:color-mix(in srgb,var(--no) 40%,var(--saas-bd,var(--ln)));background:color-mix(in srgb,var(--no) 8%,transparent)}
-@media(max-width:640px){.gfb-per{gap:6px}.gfb-per-dates{width:100%}.gfb-per-dates label{flex:1 1 130px}.gfb-per-dates input[type="date"]{width:100%;min-height:36px}.gfb-per-clr{min-width:36px;min-height:36px}}
+@media(max-width:640px){.gfb-per{gap:6px}.gfb-per-dates{width:100%}.gfb-per-dates label{flex:1 1 130px}.gfb-per-dates input[type="date"]{width:100%;min-height:36px}.gfb-per-clr{min-width:36px;min-height:36px}.pp-stk-btn{min-height:36px;padding:4px 10px}}
 html .gfb .gfh,html .gfb .gfi{zoom:var(--gf-s,1)}
 .gfb .gfw{display:grid;grid-template-rows:1fr;width:100%;max-width:100%;opacity:1;visibility:visible;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1),opacity .22s ease,visibility 0s}
 html[data-gft="1"] .gfb .gfw>.gfi{overflow:hidden;padding:2px;margin:-2px}
@@ -6847,9 +6856,9 @@ html[data-gft="1"][data-gfc="1"] .gfb .gfw>.gfi{padding-top:0;padding-bottom:0}
 html[data-gft="1"][data-gfc="1"] .gfb .gfs{margin-top:8px}
 html[data-gfv="0"] .gfb .gfw,html[data-gfv="0"] .gfb .gfh{display:none!important}
 html[data-gfv="0"] .gfb:not(:has(.gfs)){display:none}
-@media(max-width:640px){.gfb .gfi{width:100%}.gfb .gfc{max-width:100%}.gfb .gft,.gfb .gft-stk-btn,.gfb .gft-grp .gft.gft-tog{min-height:36px;padding:0 10px}.gfb .gfh-rst{min-height:36px}}
-@media(max-width:520px){.gfb .gfh{flex-wrap:wrap;row-gap:8px}.gfb .gfh-acts{max-width:100%}.gfb .gft{max-width:100%}}
-@media(prefers-reduced-motion:reduce){.gfb,.gfb .gfw,.gfb .gft svg{transition:none}}
+@media(max-width:640px){.gfb .gfi{width:100%}.gfb .gfc{max-width:100%}.gfb .gft,.gfb .gft-stk-btn,.gfb .gft-grp .gft.gft-tog{min-height:38px;padding:0 10px}.gfb .gfh-rst{min-height:38px}}
+@media(max-width:520px){.gfb .gfh{flex-wrap:wrap;row-gap:8px}.gfb .gfh-acts{max-width:100%;width:100%;justify-content:flex-end}.gfb .gft-grp{max-width:100%;flex-wrap:wrap}.gfb .gft{max-width:100%}}
+@media(prefers-reduced-motion:reduce){.gfb,.gfb .gfw,.gfb .gft svg,.gfb .gft-stk-btn,.pp-stk-btn{transition:none}}
 </style>
 <style id="nv2-css">
 /* ===== Bouton précédent / suivant : position fluide, drag & drop sans poignée par clic maintenu, couleur de tout type de bouton ===== */
@@ -10123,41 +10132,30 @@ html body #app-hd #bs.sp:focus-visible{
     const collapsed = document.documentElement.dataset.gfc == "1";
     const st = gfStockInfo();
     const sc = gfStkCounts();
-    const isPP = tab === "pp";
-    const stkCtrl = isPP
-      ? '<div class="gft-grp" role="group" aria-label="Filtre stock et affichage du filtre">' +
-          '<button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="' + (!!GF.stk) + '" title="' + (GF.stk ? 'Cliquer pour réinitialiser le filtre de stock' : 'Cliquer pour filtrer par ce stock') + '">' +
-            '<span class="gft-stk" data-gf-stk data-empty="' + (st.empty ? '1' : '0') + '" data-low="' + (st.low ? '1' : '0') + '">' +
-              '<span class="gft-stk-lbl">Stock</span>' +
-              '<strong class="gft-stk-val" data-gf-stk-val>' + esc(st.label) + '</strong>' +
-              (GF.stk ? '<span class="gft-stk-tag">Filtré</span>' : '') +
-            '</span>' +
-          '</button>' +
-          '<span class="gft-sep" aria-hidden="true"></span>' +
-          '<button type="button" class="gft gft-tog" data-gfx aria-expanded="' + (!collapsed) + '" aria-controls="gfi">' +
-            '<span class="gft-lbl">' + (collapsed ? 'Afficher le filtre' : 'Réduire le filtre') + '</span>' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
-          '</button>' +
-        '</div>'
-      : '<button type="button" class="gft" data-gfx aria-expanded="' + (!collapsed) + '" aria-controls="gfi">' +
+    const stkCtrl =
+      '<div class="gft-grp" role="group" aria-label="Filtre stock et affichage du filtre">' +
+        '<button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="' + (!!GF.stk) + '" title="' + (GF.stk ? 'Cliquer pour réinitialiser le filtre de stock' : 'Cliquer pour filtrer par ce niveau de stock') + '">' +
           '<span class="gft-stk" data-gf-stk data-empty="' + (st.empty ? '1' : '0') + '" data-low="' + (st.low ? '1' : '0') + '">' +
             '<span class="gft-stk-lbl">Stock</span>' +
             '<strong class="gft-stk-val" data-gf-stk-val>' + esc(st.label) + '</strong>' +
+            (GF.stk ? '<span class="gft-stk-tag">Filtré</span>' : '') +
           '</span>' +
-          '<span class="gft-sep" aria-hidden="true"></span>' +
+        '</button>' +
+        '<span class="gft-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="gft gft-tog" data-gfx aria-expanded="' + (!collapsed) + '" aria-controls="gfi">' +
           '<span class="gft-lbl">' + (collapsed ? 'Afficher le filtre' : 'Réduire le filtre') + '</span>' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
-        '</button>';
+        '</button>' +
+      '</div>';
 
-    const stkPills = isPP
-      ? '<div class="gfb-stk" role="group" aria-label="Filtrer par état de stock">' +
-          '<span class="gfb-stk-lbl">Stock</span>' +
-          '<button type="button" class="gfb-stk-btn" data-gf="stk:" aria-pressed="' + (!GF.stk) + '">Tous (' + sc.total + ')</button>' +
-          '<button type="button" class="gfb-stk-btn" data-gf="stk:in" aria-pressed="' + (GF.stk == 'in') + '">En stock · ' + n(sc.inKg) + ' kg (' + sc.inC + ')</button>' +
-          (sc.lowC || GF.stk == 'low' ? '<button type="button" class="gfb-stk-btn" data-gf="stk:low" aria-pressed="' + (GF.stk == 'low') + '">Stock bas (' + sc.lowC + ')</button>' : '') +
-          '<button type="button" class="gfb-stk-btn" data-gf="stk:out" aria-pressed="' + (GF.stk == 'out') + '">Rupture · 0 kg (' + sc.outC + ')</button>' +
-        '</div>'
-      : '';
+    const stkPills =
+      '<div class="gfb-stk" role="group" aria-label="Filtrer par état de stock">' +
+        '<span class="gfb-stk-lbl">Stock</span>' +
+        '<button type="button" class="gfb-stk-btn" data-gf="stk:" aria-pressed="' + (!GF.stk) + '">Tous (' + sc.total + ')</button>' +
+        '<button type="button" class="gfb-stk-btn" data-gf="stk:in" aria-pressed="' + (GF.stk == 'in') + '">En stock · ' + n(sc.inKg) + ' kg (' + sc.inC + ')</button>' +
+        (sc.lowC || GF.stk == 'low' ? '<button type="button" class="gfb-stk-btn" data-gf="stk:low" aria-pressed="' + (GF.stk == 'low') + '">Stock bas (' + sc.lowC + ')</button>' : '') +
+        '<button type="button" class="gfb-stk-btn" data-gf="stk:out" aria-pressed="' + (GF.stk == 'out') + '">Rupture · 0 kg (' + sc.outC + ')</button>' +
+      '</div>';
 
     const periodRow =
       '<div class="gfb-per" role="group" aria-label="Filtre de période globale">' +
@@ -10792,13 +10790,17 @@ html body #app-hd #bs.sp:focus-visible{
         ], "c3") +
         saasSortBar("prod", "Nom du produit ou étape…") +
         (list.length
-          ? '<div class="saas-tw"><div class="tw"><table><thead><tr><th>Produit</th><th>Catégorie</th><th>Étapes de traitement</th><th>Ajouté le</th><th class="n">Commandes</th><th class="ra">Actions</th></tr></thead><tbody>' +
+          ? '<div class="saas-tw"><div class="tw"><table><thead><tr><th>Produit</th><th>Catégorie</th><th>Étapes de traitement</th><th class="n">Stock</th><th>Ajouté le</th><th class="n">Commandes</th><th class="ra">Actions</th></tr></thead><tbody>' +
               list.map(p => {
                 const c = S.orders.filter(o => o.product == p.name).length;
-                return '<tr><td><strong>' + esc(p.name) + '</strong></td><td>' + (p.cat == "epices" ? saasSt("wa", "Épices") : saasSt("nu", "Grains")) + '</td><td>' + (esc(prodTxt(p)) || "Aucune") + '</td><td>' + (p.seed ? "Par défaut" : dft(p.d, p.ts)) + '</td><td class="n">' + (c ? '<button type="button" class="tvb" data-go="ord" data-gq="' + esc(p.name) + '">' + c + '</button>' : "0") + '</td><td class="ra" style="white-space:nowrap"><button class="btn g s ibt" data-a="predit" data-i="' + p.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-a="prdel" data-i="' + p.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>';
+                const stk = gfProdStock(p.name);
+                const stkLv = gfStkLevelForKg(stk);
+                const stkAct = gfNm(GF.prod) == gfNm(p.name) && !!GF.stk;
+                const stkCls = stkLv == "out" ? " is-empty" : stkLv == "low" ? " is-low" : "";
+                return '<tr><td><strong>' + esc(p.name) + '</strong></td><td>' + (p.cat == "epices" ? saasSt("wa", "Épices") : saasSt("nu", "Grains")) + '</td><td>' + (esc(prodTxt(p)) || "Aucune") + '</td><td class="n"><button type="button" class="pp-stk-btn' + stkCls + '" data-gf-prodstk="' + esc(p.name) + '" aria-pressed="' + stkAct + '" title="' + (stkAct ? 'Cliquer pour réinitialiser le filtre de stock' : 'Filtrer par ce niveau de stock (' + esc(p.name) + ')') + '">' + n(stk) + ' kg</button></td><td>' + (p.seed ? "Par défaut" : dft(p.d, p.ts)) + '</td><td class="n">' + (c ? '<button type="button" class="tvb" data-go="ord" data-gq="' + esc(p.name) + '">' + c + '</button>' : "0") + '</td><td class="ra" style="white-space:nowrap"><button class="btn g s ibt" data-a="predit" data-i="' + p.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-a="prdel" data-i="' + p.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>';
               }).join("") +
-            '</tbody></table></div></div><p class="mut">Les étapes configurées s’appliquent aux nouvelles commandes. Toute modification demande le code de sécurité.</p>'
-          : saasEmpty('<path d="M12 2l9 4.5v11L12 22l-9-4.5v-11z"/>', "Aucun produit au catalogue", "Ajoutez un produit pour le proposer automatiquement lors de la saisie d’une commande.", '<button type="button" class="btn" data-a="pradd">+ Ajouter un produit</button>')) +
+            '</tbody></table></div></div><p class="mut">Les étapes configurées s’appliquent aux nouvelles commandes. Cliquez sur une valeur de stock pour ouvrir et appliquer le filtre correspondant.</p>'
+          : saasEmpty('<path d="M12 2l9 4.5v11L12 22l-9-4.5v-11z"/>', "Aucun produit au catalogue", gfOn() ? "Aucun produit ne correspond au filtre actif." : "Ajoutez un produit pour le proposer automatiquement lors de la saisie d’une commande.", gfOn() ? '<button type="button" class="btn g" data-gf="x">Réinitialiser le filtre</button>' : '<button type="button" class="btn" data-a="pradd">+ Ajouter un produit</button>')) +
       '</div>'
     );
   };
@@ -11222,10 +11224,12 @@ html body #app-hd #bs.sp:focus-visible{
       ? '<div class="saas-tw"><div class="saas-tw-hd"><h3>Performance par produit</h3><span class="mut">Cliquez une ligne ou une valeur de stock pour filtrer</span></div><div class="tw"><table><thead><tr><th>Produit</th><th class="n">Stock</th><th class="n">Achat</th><th class="n">Vente</th><th class="n">Bénéfice</th><th class="n">Perte</th><th class="n">CA</th><th></th></tr></thead><tbody>' +
           A.map(p => {
             const stkAct = gfNm(GF.prod) == gfNm(p.name) && !!GF.stk;
+            const stkLv = gfStkLevelForKg(p.stk);
+            const stkCls = stkLv == "out" ? " is-empty" : stkLv == "low" ? " is-low" : "";
             return (
               '<tr class="lk' + (selP && ppK(selP.name) == ppK(p.name) ? " hr" : "") + '" role="button" tabindex="0" data-gf="p:' + esc(p.name) + '">' +
                 '<td><strong>' + esc(p.name) + '</strong></td>' +
-                '<td class="n"><button type="button" class="pp-stk-btn' + (p.stk <= 0 ? ' is-empty' : '') + '" data-gf-prodstk="' + esc(p.name) + '" aria-pressed="' + stkAct + '" title="Filtrer par ce stock (' + esc(p.name) + ')">' + n(p.stk) + ' kg</button></td>' +
+                '<td class="n"><button type="button" class="pp-stk-btn' + stkCls + '" data-gf-prodstk="' + esc(p.name) + '" aria-pressed="' + stkAct + '" title="' + (stkAct ? 'Cliquer pour réinitialiser le filtre de stock' : 'Filtrer par ce niveau de stock (' + esc(p.name) + ')') + '">' + n(p.stk) + ' kg</button></td>' +
                 '<td class="n">' + f(p.ach) + '</td>' +
                 '<td class="n">' + f(p.vt) + '</td>' +
                 '<td class="n">' + (p.bn ? f(p.bn) : "—") + '</td>' +
